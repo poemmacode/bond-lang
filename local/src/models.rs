@@ -96,10 +96,23 @@ pub fn spec(id: &str) -> Option<&'static ModelSpec> {
     CATALOG.iter().find(|m| m.id == id)
 }
 
+/// Windows: %LOCALAPPDATA%\BondLang\models (las voces quedan al lado, en ...\BondLang\voices).
+#[cfg(windows)]
+pub fn default_models_dir() -> PathBuf {
+    let data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home().join("AppData\\Local"));
+    data.join("BondLang").join("models")
+}
+
+/// Carpeta personal: HOME (Linux/Mac) o USERPROFILE (Windows).
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default())
+}
+
+#[cfg(not(windows))]
 pub fn default_models_dir() -> PathBuf {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
+        .unwrap_or_else(|| home().join(".local/share"));
     data.join("bondlang/models")
 }
 
@@ -113,7 +126,7 @@ pub fn resolve_models_dir(configured: &str) -> PathBuf {
 
 /// Copias ya presentes en esta computadora (de VoiceStudio o Argos Translate): se usan sin descargar.
 fn existing_copies(id: &str) -> Vec<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let home = home();
     match id {
         STT => {
             let snaps = home.join(".cache/huggingface/hub/models--csukuangfj--sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/snapshots");
@@ -200,11 +213,24 @@ pub async fn download(models_dir: &Path, id: &str, mut progress: impl FnMut(u64,
     let staging = tmp.join(format!("{id}.dir"));
     let _ = tokio::fs::remove_dir_all(&staging).await;
     tokio::fs::create_dir_all(&staging).await?;
-    let (prog, args): (&str, Vec<String>) = match spec.archive {
-        Archive::TarBz2 => ("tar", vec!["-xjf".into(), part.display().to_string(), "-C".into(), staging.display().to_string()]),
-        Archive::ArgosZip => ("unzip", vec!["-q".into(), part.display().to_string(), "-d".into(), staging.display().to_string()]),
+    #[cfg(not(windows))]
+    let (prog, args): (String, Vec<String>) = match spec.archive {
+        Archive::TarBz2 => ("tar".into(), vec!["-xjf".into(), part.display().to_string(), "-C".into(), staging.display().to_string()]),
+        Archive::ArgosZip => ("unzip".into(), vec!["-q".into(), part.display().to_string(), "-d".into(), staging.display().to_string()]),
     };
-    let st = tokio::process::Command::new(prog).args(&args).status().await.with_context(|| format!("No pude ejecutar {prog}"))?;
+    // Windows no trae unzip: su tar.exe (bsdtar) abre tanto .tar.bz2 como .zip. Se usa el del sistema
+    // por su ruta completa, porque el tar de Git for Windows confunde «C:\...» con un servidor remoto.
+    #[cfg(windows)]
+    let (prog, args): (String, Vec<String>) = {
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        let tar = root.join("System32").join("tar.exe").display().to_string();
+        (tar, vec!["-xf".into(), part.display().to_string(), "-C".into(), staging.display().to_string()])
+    };
+    let mut cmd = tokio::process::Command::new(&prog);
+    cmd.args(&args);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: sin ventana de consola
+    let st = cmd.status().await.with_context(|| format!("No pude ejecutar {prog}"))?;
     if !st.success() {
         bail!("No pude descomprimir {} ({prog} terminó con {st})", spec.name);
     }

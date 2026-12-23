@@ -108,6 +108,9 @@
             <p class="hint" id="virtual-mac" hidden>En Mac se usa <b>BlackHole</b>, un audio virtual gratuito.
               Instálalo una vez en la Terminal con <code>brew install blackhole-2ch blackhole-16ch</code>
               y reinicia la Mac.</p>
+            <p class="hint" id="virtual-win" hidden>En Windows se usa <b>VB-CABLE</b>, un audio virtual de
+              <code>vb-audio.com</code>. Instala <b>VB-CABLE A+B</b> (trae los dos cables que hacen falta; también sirve
+              el VB-CABLE normal más otro cable) y reinicia Windows.</p>
             <div class="row">
               <button id="btn-virtual" class="btn">Crear dispositivos</button>
               <span id="virtual-state" class="pill">—</span>
@@ -169,6 +172,39 @@
           </div>
           <button id="btn-clone" class="btn btn-accent">⏺ Grabar y clonar</button>
           <p class="result" id="clone-result"></p>
+        </div>
+
+        <div class="card" id="vs-import">
+          <h4>Importar una voz de VoiceStudio</h4>
+          <p class="hint">Trae una voz que ya tengas en VoiceStudio (clonada o diseñada). Se copia su grabación
+            y queda guardada en tu computadora, lista para usarla sin VoiceStudio.</p>
+          <div class="row call-pick">
+            <label class="grow">Dirección de VoiceStudio
+              <input type="text" data-path="server.url" placeholder="http://127.0.0.1:3900" />
+            </label>
+            <button id="btn-vs-list" class="btn btn-small">Ver sus voces</button>
+          </div>
+          <details>
+            <summary>API key o PIN (si VoiceStudio los pide)</summary>
+            <label>API key (OMNIVOICE_API_KEY)
+              <input type="password" data-path="server.api_key" autocomplete="off" />
+            </label>
+            <label>PIN de «Sharing &amp; Remote Access»
+              <input type="text" data-path="server.pin" inputmode="numeric" maxlength="6" />
+            </label>
+          </details>
+          <div id="vs-pick" hidden>
+            <div class="row">
+              <label class="grow">Voz de VoiceStudio
+                <select id="vs-voice"></select>
+              </label>
+              <label class="grow">Nombre en BondLang
+                <input type="text" id="vs-name" />
+              </label>
+            </div>
+            <button id="btn-vs-import" class="btn btn-accent">⬇ Importar</button>
+          </div>
+          <p class="result" id="vs-result"></p>
         </div>
 
         <h3>Voz en español (lo que oyes tú)</h3>

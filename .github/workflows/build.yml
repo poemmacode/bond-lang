@@ -1,4 +1,4 @@
-# Builds the BondLang installers on GitHub (Linux and Mac) with tauri-action.
+# Builds the BondLang installers on GitHub (Linux, Mac and Windows) with tauri-action.
 # Runs on every push to main, on v* tags, and manually from the «Actions» tab.
 # Installers are uploaded as workflow artifacts; on v* tags tauri-action also
 # creates a draft GitHub Release with them attached.
@@ -43,6 +43,12 @@ jobs:
             artifact: BondLang-mac-x86_64
             paths: |
               target/release/bundle/dmg/*.dmg
+          - name: Windows x64
+            runner: windows-latest
+            args: "--bundles nsis"
+            artifact: BondLang-windows-x64
+            paths: |
+              target/release/bundle/nsis/*.exe
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -97,6 +103,27 @@ jobs:
           EOF
           cat src-tauri/tauri.macos.conf.json
 
+      # On Windows the sherpa-onnx DLLs must sit next to bondlang.exe. Tauri installs
+      # resources in the program folder on Windows, so copy them to src-tauri/dlls and
+      # generate src-tauri/tauri.windows.conf.json (merged automatically on Windows only).
+      - name: Bundle config for the speech engine libraries (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo build --release -p bondlang-local --lib
+          mkdir -p src-tauri/dlls
+          cp target/release/*.dll src-tauri/dlls/
+          ls -l src-tauri/dlls
+          cat > src-tauri/tauri.windows.conf.json <<EOF
+          {
+            "bundle": {
+              "targets": ["nsis"],
+              "resources": { "dlls/*.dll": "" }
+            }
+          }
+          EOF
+          cat src-tauri/tauri.windows.conf.json
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -117,6 +144,17 @@ jobs:
             test -e "$APP/Contents/Frameworks/${lib#@rpath/}" || { echo "missing ${lib#@rpath/}"; exit 1; }
           done
           otool -l "$BIN" | grep -A2 LC_RPATH | grep -q "@executable_path/../Frameworks"
+
+      - name: Check the installer carries the libraries (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          SETUP=$(ls target/release/bundle/nsis/*.exe | head -1)
+          7z l "$SETUP" > contents.txt
+          grep -i "\.dll" contents.txt
+          for dll in sherpa-onnx-c-api.dll onnxruntime.dll; do
+            grep -qi "$dll" contents.txt || { echo "missing $dll in $SETUP"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v4
         with:

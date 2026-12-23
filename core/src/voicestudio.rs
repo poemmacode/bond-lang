@@ -44,6 +44,17 @@ pub struct VoiceInfo {
     pub description: String,
 }
 
+/// Perfil de voz de VoiceStudio (para importarlo al motor local).
+#[derive(Debug, Clone, Serialize)]
+pub struct VsProfile {
+    pub id: String,
+    pub name: String,
+    pub language: String,
+    pub ref_text: String,
+    /// Tiene grabación de referencia (las voces diseñadas pueden no tenerla aún).
+    pub has_audio: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranslationEngine {
     pub id: String,
@@ -283,6 +294,44 @@ impl Client {
             }
         }
         Ok(out)
+    }
+
+    /// Perfiles de voz guardados en VoiceStudio.
+    pub async fn list_profiles(&self) -> Result<Vec<VsProfile>> {
+        let r = self.req(Method::GET, "/profiles").timeout(Duration::from_secs(10)).send().await?;
+        let v: Value = Self::check(r, "Perfiles de voz").await?.json().await?;
+        Ok(v.as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| VsProfile {
+                id: p["id"].as_str().unwrap_or("").into(),
+                name: p["name"].as_str().unwrap_or("").into(),
+                language: p["language"].as_str().unwrap_or("").into(),
+                ref_text: p["ref_text"].as_str().unwrap_or("").into(),
+                has_audio: p["audio_url"].as_str().is_some_and(|u| !u.is_empty()),
+            })
+            .filter(|p| !p.id.is_empty())
+            .collect())
+    }
+
+    /// Grabación de referencia de un perfil: bytes y extensión (wav, webm, mp3…).
+    pub async fn profile_audio(&self, id: &str) -> Result<(Vec<u8>, String)> {
+        let r = self
+            .req(Method::GET, &format!("/profiles/{id}/audio"))
+            .timeout(Duration::from_secs(300))
+            .send()
+            .await?;
+        let r = Self::check(r, "Grabación de la voz").await?;
+        let ext = match r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("") {
+            t if t.contains("webm") => "webm",
+            t if t.contains("mpeg") => "mp3",
+            t if t.contains("mp4") || t.contains("aac") => "m4a",
+            t if t.contains("flac") => "flac",
+            t if t.contains("ogg") => "ogg",
+            _ => "wav",
+        }
+        .to_string();
+        Ok((r.bytes().await?.to_vec(), ext))
     }
 
     /// Crea un perfil de voz clonada a partir de una grabación WAV.

@@ -1,4 +1,7 @@
-//! Audio en macOS con CoreAudio (vía `cpal`).
+//! Audio en macOS (CoreAudio) y Windows (WASAPI) vía `cpal`.
+//!
+//! Ninguno de los dos deja que una app cree dispositivos de audio, así que se usan controladores
+//! virtuales que se instalan aparte. En Windows: VB-CABLE (ver el módulo `virt` de Windows).
 //!
 //! macOS no permite que una app cree dispositivos de audio, así que BondLang usa BlackHole,
 //! un controlador gratuito de audio virtual (`brew install blackhole-2ch blackhole-16ch`):
@@ -16,23 +19,109 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// Donde Meet/Zoom suenan (BondLang lo escucha).
-pub const CALL_SINK: &str = "BlackHole 16ch";
-/// Donde BondLang pone tu voz traducida (Meet/Zoom lo usan como micrófono).
-pub const MIC_SINK: &str = "BlackHole 2ch";
-pub const MIC_SOURCE: &str = "BlackHole 2ch";
-
-const INSTALL_HINT: &str = "Falta BlackHole, el audio virtual que usa BondLang en Mac. Instálalo con \
+#[cfg(not(windows))]
+mod virt {
+    /// Donde Meet/Zoom suenan (BondLang lo escucha).
+    pub const CALL_SINK: &str = "BlackHole 16ch";
+    /// Donde BondLang pone tu voz traducida (Meet/Zoom lo usan como micrófono).
+    pub const MIC_SINK: &str = "BlackHole 2ch";
+    pub const MIC_SOURCE: &str = "BlackHole 2ch";
+    pub const DRIVER: &str = "BlackHole";
+    pub const INSTALL_HINT: &str = "Falta BlackHole, el audio virtual que usa BondLang en Mac. Instálalo con \
 «brew install blackhole-2ch blackhole-16ch» y reinicia la Mac.";
+    pub const MOVE_HINT: &str = "En Mac elige «BlackHole 16ch» como altavoz dentro de Meet o Zoom.";
+
+    pub fn is_virtual(name: &str) -> bool {
+        name.starts_with("BlackHole")
+    }
+
+    /// Nombres de los dispositivos virtuales según lo que hay instalado.
+    pub fn resolve(_ins: &[String], _outs: &[String]) -> super::VirtualNames {
+        super::VirtualNames {
+            call_capture: CALL_SINK.into(),
+            call_label: CALL_SINK.into(),
+            mic_output: MIC_SINK.into(),
+            mic_label: MIC_SOURCE.into(),
+        }
+    }
+}
+
+/// Windows: VB-CABLE (vb-audio.com). Cada cable tiene una salida «X Input» y una entrada «X Output»:
+/// - Llamada: en Meet/Zoom, altavoz = «CABLE-A Input». BondLang escucha «CABLE-A Output».
+/// - Micrófono: BondLang habla en «CABLE-B Input». En Meet/Zoom, micrófono = «CABLE-B Output».
+/// Sirve VB-CABLE A+B, o el VB-CABLE normal más otro cable (Hi-Fi Cable, C+D).
+#[cfg(windows)]
+mod virt {
+    pub const CALL_SINK: &str = "CABLE-A Input";
+    pub const MIC_SINK: &str = "CABLE-B Input";
+    pub const MIC_SOURCE: &str = "CABLE-B Output";
+    pub const DRIVER: &str = "VB-CABLE";
+    pub const INSTALL_HINT: &str = "Faltan los cables de audio virtual que usa BondLang en Windows. Instala \
+«VB-CABLE A+B» de vb-audio.com (o el VB-CABLE gratuito más otro cable), reinicia Windows y vuelve a comprobar.";
+    pub const MOVE_HINT: &str = "En Windows elige el cable de la llamada (p. ej. «CABLE-A Input») como altavoz dentro de Meet o Zoom.";
+
+    /// Cables preferidos para cada uso, en orden.
+    const CALL: [&str; 3] = ["CABLE-A", "Hi-Fi Cable", "CABLE-C"];
+    const MIC: [&str; 3] = ["CABLE-B", "CABLE", "CABLE-D"];
+
+    pub fn is_virtual(name: &str) -> bool {
+        name.contains("VB-Audio") || name.starts_with("CABLE") || name.starts_with("Hi-Fi Cable")
+    }
+
+    fn find(list: &[String], cable: &str, end: &str) -> Option<String> {
+        let prefix = format!("{cable} {end}");
+        list.iter().find(|n| n.starts_with(&prefix)).cloned()
+    }
+
+    /// Un cable completo: (lado de reproducción «X Input», lado de grabación «X Output»).
+    fn cable(ins: &[String], outs: &[String], cable: &str) -> Option<(String, String)> {
+        Some((find(outs, cable, "Input")?, find(ins, cable, "Output")?))
+    }
+
+    pub fn resolve(ins: &[String], outs: &[String]) -> super::VirtualNames {
+        let call = CALL.iter().find_map(|c| cable(ins, outs, c).map(|x| (*c, x)));
+        let mic = MIC
+            .iter()
+            .filter(|m| call.as_ref().map_or(true, |(c, _)| c != *m))
+            .find_map(|m| cable(ins, outs, m));
+        let (call_label, call_capture) = call.map(|(_, x)| x).unwrap_or_else(|| (CALL_SINK.into(), "CABLE-A Output".into()));
+        let (mic_output, mic_label) = mic.unwrap_or_else(|| (MIC_SINK.into(), MIC_SOURCE.into()));
+        super::VirtualNames { call_capture, call_label, mic_output, mic_label }
+    }
+}
+
+pub use virt::{CALL_SINK, MIC_SINK, MIC_SOURCE};
+use virt::INSTALL_HINT;
+
+/// Dispositivos virtuales: los que usa BondLang y los que eliges en Meet/Zoom.
+pub struct VirtualNames {
+    /// BondLang escucha aquí la llamada.
+    pub call_capture: String,
+    /// Altavoz que eliges en Meet/Zoom.
+    pub call_label: String,
+    /// BondLang pone aquí tu voz traducida.
+    pub mic_output: String,
+    /// Micrófono que eliges en Meet/Zoom.
+    pub mic_label: String,
+}
+
+fn virtual_names() -> VirtualNames {
+    // En Mac los nombres son fijos; en Windows dependen de los cables instalados.
+    if cfg!(windows) {
+        virt::resolve(&names(true), &names(false))
+    } else {
+        virt::resolve(&[], &[])
+    }
+}
 
 /// Dispositivo que BondLang escucha para traducir la llamada.
 pub fn call_capture_device() -> String {
-    CALL_SINK.to_string()
+    virtual_names().call_capture
 }
 
 /// Dispositivo donde BondLang pone tu voz traducida.
 pub fn mic_output_device() -> String {
-    MIC_SINK.to_string()
+    virtual_names().mic_output
 }
 
 fn device_name(d: &cpal::Device) -> String {
@@ -49,7 +138,7 @@ fn find_device(name: &str, input: bool) -> Result<cpal::Device> {
     let mut list = if input { host.input_devices() } else { host.output_devices() }
         .map_err(|e| anyhow!("No pude listar los dispositivos de audio: {e}"))?;
     list.find(|d| device_name(d) == name).ok_or_else(|| {
-        if name.starts_with("BlackHole") {
+        if virt::is_virtual(name) {
             anyhow!("{INSTALL_HINT}")
         } else {
             anyhow!("No encuentro el dispositivo de audio «{name}»: ¿está conectado?")
@@ -65,7 +154,7 @@ fn names(input: bool) -> Vec<String> {
 
 fn to_devices(list: Vec<String>) -> Vec<Device> {
     list.into_iter()
-        .map(|name| Device { description: name.clone(), is_monitor: false, is_bondlang: name.starts_with("BlackHole"), name })
+        .map(|name| Device { description: name.clone(), is_monitor: false, is_bondlang: virt::is_virtual(&name), name })
         .collect()
 }
 
@@ -73,24 +162,26 @@ pub async fn list_devices() -> Result<Devices> {
     tokio::task::spawn_blocking(|| {
         let host = cpal::default_host();
         let (ins, outs) = (names(true), names(false));
-        let virtual_ready = ins.iter().any(|n| n == CALL_SINK) && outs.iter().any(|n| n == MIC_SINK);
+        let v = virt::resolve(&ins, &outs);
+        let virtual_ready = ins.iter().any(|n| *n == v.call_capture) && outs.iter().any(|n| *n == v.mic_output);
         Devices {
             default_source: host.default_input_device().map(|d| device_name(&d)).unwrap_or_default(),
             default_sink: host.default_output_device().map(|d| device_name(&d)).unwrap_or_default(),
             sources: to_devices(ins),
             sinks: to_devices(outs),
             virtual_ready,
-            mic_label: MIC_SOURCE.into(),
-            call_label: CALL_SINK.into(),
+            mic_label: v.mic_label,
+            call_label: v.call_label,
             can_create_virtual: false,
             can_move_streams: false,
+            virtual_driver: virt::DRIVER.into(),
         }
     })
     .await
     .context("No pude listar los dispositivos de audio")
 }
 
-/// En Mac no se crean: se comprueba que BlackHole esté instalado.
+/// No se crean: se comprueba que el audio virtual (BlackHole / VB-CABLE) esté instalado.
 pub async fn ensure_virtual_devices() -> Result<()> {
     if !list_devices().await?.virtual_ready {
         bail!("{INSTALL_HINT}");
@@ -98,18 +189,18 @@ pub async fn ensure_virtual_devices() -> Result<()> {
     Ok(())
 }
 
-/// Nada que quitar: BlackHole es un controlador del sistema.
+/// Nada que quitar: el audio virtual es un controlador del sistema.
 pub async fn remove_virtual_devices() -> Result<()> {
     Ok(())
 }
 
-/// macOS no deja mover el audio de otras apps: el altavoz se elige dentro de Meet/Zoom.
+/// macOS y Windows no dejan mover el audio de otras apps: el altavoz se elige dentro de Meet/Zoom.
 pub async fn list_playback_streams() -> Result<Vec<PlaybackStream>> {
     Ok(vec![])
 }
 
 pub async fn move_stream(_index: u32, _sink: &str) -> Result<()> {
-    bail!("En Mac elige «{CALL_SINK}» como altavoz dentro de Meet o Zoom.")
+    bail!("{}", virt::MOVE_HINT)
 }
 
 /// Mantiene vivo un stream de cpal en su propio hilo (en macOS no se puede mover entre hilos).

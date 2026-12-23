@@ -250,6 +250,24 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
+    if what == "vs-import" {
+        // bondlang-bench vs-import <url VoiceStudio> <id del perfil> <carpeta de modelos de prueba> [api key]
+        let server = bondlang_core::config::ServerConfig {
+            url: args.get(2).cloned().unwrap_or_default(),
+            api_key: args.get(5).cloned().unwrap_or_default(),
+            ..Default::default()
+        };
+        let cfg = bondlang_core::config::LocalConfig { models_dir: args.get(4).cloned().unwrap_or_default(), ..Default::default() };
+        let engine = bondlang_local::LocalEngine::new(&cfg);
+        let client = bondlang_core::voicestudio::Client::new(&server)?;
+        let rt = tokio::runtime::Runtime::new()?;
+        let t = Instant::now();
+        let v = rt.block_on(bondlang_local::import::import_from_voicestudio(&engine, &client, &args[3], "", |m| {
+            println!("[vs-import] {m}")
+        }))?;
+        println!("[vs-import] {} ({}) en {:?} → {}", v.name, v.id, t.elapsed(), engine.voices_dir().display());
+        return Ok(());
+    }
     if what == "engine" {
         tokio::runtime::Runtime::new()?.block_on(engine(threads))?;
     }

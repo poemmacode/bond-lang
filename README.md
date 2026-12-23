@@ -82,10 +82,15 @@ npm run build      # builds the .deb and .AppImage in target/release/bundle/
 Works on macOS (Apple Silicon and Intel) using **BlackHole** as the virtual microphone and speaker.
 Full steps in [docs/MAC.md](docs/MAC.md):
 
-- On GitHub, every push to `main` builds the Linux and Mac installers (`.github/workflows/build.yml`);
+- On GitHub, every push to `main` builds the Linux, Mac and Windows installers (`.github/workflows/build.yml`);
   download them from the **Actions** tab.
 - Or build it on the Mac: `bash scripts/compilar-mac.sh`.
 - `bash scripts/preparar-usb-mac.sh /media/$USER/MY-USB` copies the code, the models and your voices to a USB drive.
+
+## Windows
+
+Works on Windows 10/11 (64-bit) using **VB-CABLE** (VB-Audio) as the virtual microphone and speaker.
+Download `BondLang-windows-x64` from the **Actions** tab and install it. Full steps in [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Using it on a call
 
@@ -98,6 +103,8 @@ Full steps in [docs/MAC.md](docs/MAC.md):
    would pick up the translation).
 5. **«Voces» → «Clonar mi voz»** (clone my voice): read the text aloud (~12 s) and your voice is saved and selected
    as your English voice. «🔊 Probar» to hear it.
+   Already have a voice in VoiceStudio? **«Importar una voz de VoiceStudio»** (import a voice) lists its profiles
+   and copies the one you pick into the local engine (its reference recording: WAV, MP3, WebM/Opus…).
 6. **«▶ Iniciar traducción»** (start translation). You'll see each sentence with its translation and how long each step took.
 
 When you close the app the virtual devices are removed (Meet/Zoom go back to your normal devices).
@@ -145,19 +152,21 @@ core/                 Rust engine without UI (builds and tests without webkit)
   src/assistant.rs    questions to Claude about the transcript (Messages API, streaming)
   src/audio/          system audio, same interface on every platform:
     pulse.rs          Linux: PipeWire/PulseAudio, virtual devices, capture (parec) and playback (pacat)
-    coreaudio.rs      macOS: CoreAudio (cpal) + BlackHole
+    coreaudio.rs      macOS and Windows (cpal): BlackHole / VB-CABLE
     resample.rs       sample-rate conversion
+    decode.rs         decodes WAV/MP3/FLAC/OGG/WebM/M4A (for imported voices)
   src/vad.rs          voice detector with a noise-adaptive threshold
   src/pipeline.rs     the two pipelines (call → you, you → call)
   src/bin/bondlang-cli.rs
 local/                local engine: sherpa-onnx (Parakeet, Supertonic, Pocket TTS) + CTranslate2 (Argos)
   src/models.rs       model catalog and downloads
+  src/import.rs       imports a VoiceStudio voice as a local cloned voice
   src/bin/bench.rs    measures each part on your machine: cargo run --release -p bondlang-local --bin bondlang-bench -- engine
 src-tauri/            Tauri 2 app: commands and events for the UI
 ui/                   interface (plain HTML/CSS/JS, no framework)
 scripts/              Mac build and USB export scripts
 docs/MAC.md           macOS guide
+docs/WINDOWS.md       Windows guide
 ```
 
-Platforms: Linux with PipeWire or PulseAudio, and macOS with BlackHole. Not Windows yet
-(it would need a virtual audio device such as VB-Cable and its device names in `core/src/audio/coreaudio.rs`).
+Platforms: Linux with PipeWire or PulseAudio, macOS with BlackHole, and Windows with VB-CABLE.

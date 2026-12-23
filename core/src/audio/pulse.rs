@@ -82,6 +82,7 @@ pub async fn list_devices() -> Result<Devices> {
         call_label: "BondLang-Llamada".into(),
         can_create_virtual: true,
         can_move_streams: true,
+        virtual_driver: String::new(),
     })
 }
 

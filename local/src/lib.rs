@@ -7,6 +7,7 @@
 //!
 //! Los modelos se cargan la primera vez que se usan y quedan en memoria (~1,2 GB).
 
+pub mod import;
 pub mod models;
 
 use anyhow::{anyhow, bail, Context, Result};

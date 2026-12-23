@@ -7,7 +7,7 @@ use bondlang_core::config::{LocalConfig, ServerConfig};
 use bondlang_local::models::{self, ModelStatus};
 use bondlang_local::LocalEngine;
 use bondlang_core::audio::{self, Devices, PlaybackStream};
-use bondlang_core::voicestudio::{wav_bytes, Client, SpeechRequest, TranslationEngine, VoiceInfo};
+use bondlang_core::voicestudio::{wav_bytes, Client, SpeechRequest, TranslationEngine, VoiceInfo, VsProfile};
 use bondlang_core::assistant::{AskResult, ClaudeChat, ClaudeConfig, TranscriptFileInfo};
 use bondlang_core::{Config, Event, Running};
 
@@ -176,6 +176,30 @@ async fn record_and_clone(
     Ok(voice)
 }
 
+/// Voces guardadas en VoiceStudio (para importarlas).
+#[tauri::command]
+async fn list_voicestudio_profiles(server: ServerConfig) -> CmdResult<Vec<VsProfile>> {
+    Client::new(&server).map_err(anyhow_err)?.list_profiles().await.map_err(anyhow_err)
+}
+
+/// Copia una voz de VoiceStudio al motor local como voz clonada.
+#[tauri::command]
+async fn import_voicestudio_voice(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    config: Config,
+    profile_id: String,
+    name: String,
+) -> CmdResult<VoiceInfo> {
+    let client = Client::new(&config.server).map_err(anyhow_err)?;
+    let engine = local_engine(&state, &config.local).await;
+    bondlang_local::import::import_from_voicestudio(&engine, &client, &profile_id, &name, |message| {
+        let _ = app.emit(EVENT, Event::Status { message });
+    })
+    .await
+    .map_err(anyhow_err)
+}
+
 #[tauri::command]
 fn models_status(config: Config) -> Vec<ModelStatus> {
     models::status(&models::resolve_models_dir(&config.local.models_dir))
@@ -254,7 +278,13 @@ fn open_transcript(folder: String, file: Option<String>) -> CmdResult<()> {
         Some(f) if std::path::Path::new(&f).starts_with(&dir) => std::path::PathBuf::from(f),
         _ => dir,
     };
-    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
     std::process::Command::new(opener).arg(&target).spawn().map_err(err)?;
     Ok(())
 }
@@ -401,6 +431,8 @@ pub fn run() {
             test_server,
             engine_health,
             models_status,
+            list_voicestudio_profiles,
+            import_voicestudio_voice,
             download_models,
             list_voices,
             list_translation_engines,

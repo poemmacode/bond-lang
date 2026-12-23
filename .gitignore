@@ -1,5 +1,7 @@
 target/
 node_modules/
-# Generado por scripts/compilar-mac.sh en cada Mac
+# Generated per platform (scripts/compilar-mac.sh, CI)
 src-tauri/tauri.macos.conf.json
 src-tauri/gen/schemas/
+src-tauri/tauri.windows.conf.json
+src-tauri/dlls/

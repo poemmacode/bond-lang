@@ -14,7 +14,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+/// Carpeta por defecto en Windows: Documentos\BondLang.
+#[cfg(windows)]
+pub fn default_folder() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    home.join("Documents").join("BondLang")
+}
+
 /// Carpeta por defecto: ~/Documents/BondLang (o la carpeta de documentos de XDG).
+#[cfg(not(windows))]
 pub fn default_folder() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     let docs = std::process::Command::new("xdg-user-dir")

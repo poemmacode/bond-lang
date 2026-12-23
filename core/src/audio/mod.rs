@@ -7,6 +7,7 @@
 //! Las dos implementaciones ofrecen la misma interfaz: `Capture`, `Player`, `record`,
 //! `list_devices`, `ensure_virtual_devices`, etc.
 
+pub mod decode;
 pub mod resample;
 
 #[cfg(target_os = "linux")]
@@ -47,6 +48,8 @@ pub struct Devices {
     pub can_create_virtual: bool,
     /// Se puede mover el audio de una app a otra salida desde BondLang (Linux).
     pub can_move_streams: bool,
+    /// Audio virtual que hay que instalar aparte: "" (Linux), "BlackHole" (Mac), "VB-CABLE" (Windows).
+    pub virtual_driver: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

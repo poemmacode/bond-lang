@@ -73,6 +73,7 @@ function bindForm() {
       else if (el.type === "range" || el.type === "number") v = parseFloat(el.value);
       else v = el.value.trim();
       setPath(cfg, el.dataset.path, v);
+      for (const twin of $$(`[data-path="${el.dataset.path}"]`)) if (twin !== el && twin.type !== "checkbox") twin.value = el.value;
       // Los idiomas son simétricos: lo que ellos hablan es a lo que se traduce tu voz.
       if (el.dataset.path === "inbound.from_lang") cfg.outbound.to_lang = v;
       if (el.dataset.path === "outbound.from_lang") cfg.inbound.to_lang = v;
@@ -95,21 +96,24 @@ async function loadDevices() {
   for (const d of devices.sinks.filter((d) => !d.is_bondlang)) sink.add(new Option(d.description || d.name, d.name));
   ensureOption(mic, cfg.devices.mic_source);
   ensureOption(sink, cfg.devices.headset_sink);
-  // Linux: BondLang crea sus dispositivos. Mac: se usa BlackHole (se instala aparte).
+  // Linux: BondLang crea sus dispositivos. Mac: BlackHole; Windows: VB-CABLE (se instalan aparte).
   const canCreate = devices.can_create_virtual !== false;
+  const driver = devices.virtual_driver || "BlackHole";
   $("#map-mic").textContent = devices.mic_label || "BondLang-Microfono";
   $("#map-call").textContent = devices.call_label || "BondLang-Llamada";
   $("#virtual-hint").hidden = !canCreate;
-  $("#virtual-mac").hidden = canCreate;
-  $("#btn-virtual").textContent = canCreate ? "Crear dispositivos" : "Comprobar BlackHole";
+  $("#virtual-mac").hidden = canCreate || driver !== "BlackHole";
+  $("#virtual-win").hidden = canCreate || driver !== "VB-CABLE";
+  $("#btn-virtual").textContent = canCreate ? "Crear dispositivos" : `Comprobar ${driver}`;
   $("#linux-virtual").hidden = !canCreate;
   $("#streams-box").hidden = devices.can_move_streams === false;
   showVirtual(devices.virtual_ready);
 }
 function showVirtual(ready) {
   const p = $("#virtual-state");
-  const mac = devices && devices.can_create_virtual === false;
-  p.textContent = ready ? (mac ? "BlackHole listo ✓" : "Listos ✓") : (mac ? "Falta BlackHole" : "No creados");
+  const ext = devices && devices.can_create_virtual === false;
+  const driver = devices?.virtual_driver || "BlackHole";
+  p.textContent = ready ? (ext ? `${driver} listo ✓` : "Listos ✓") : (ext ? `Falta ${driver}` : "No creados");
   p.className = "pill " + (ready ? "ok" : "");
 }
 
@@ -136,6 +140,8 @@ async function loadStreams() {
 const isLocal = () => cfg.engine !== "voicestudio";
 function showEngineBoxes() {
   $("#local-box").hidden = !isLocal();
+  // Con VoiceStudio como motor sus voces ya están en la lista: importar es solo para el motor local.
+  $("#vs-import").hidden = !isLocal();
   $("#vs-box").hidden = isLocal();
   for (const el of $$(".sel-engine")) el.closest("label").hidden = isLocal();
 }
@@ -273,6 +279,45 @@ async function cloneVoice(btn) {
         seconds: parseFloat($("#clone-secs").value) || 15,
         name: $("#clone-name").value.trim() || "Mi voz",
         refText: $("#clone-script").textContent.replace(/\s+/g, " ").trim(),
+      });
+      result(out, `Listo: «${v.name}». Ya está elegida como tu voz en inglés.`, true);
+      cfg.outbound.voice = v.id;
+      saveSoon();
+      await loadVoices();
+    } catch (e) { result(out, String(e), false); }
+  });
+}
+
+// ---------------- importar voces de VoiceStudio ----------------
+let vsProfiles = [];
+async function listVsVoices(btn) {
+  const out = $("#vs-result");
+  await busy(btn, async () => {
+    try {
+      vsProfiles = await invoke("list_voicestudio_profiles", { server: cfg.server });
+      const sel = $("#vs-voice");
+      sel.innerHTML = "";
+      for (const p of vsProfiles) {
+        sel.add(new Option(p.name + (p.language ? ` · ${p.language}` : "") + (p.has_audio ? "" : " (sin grabación: VoiceStudio leerá una muestra)"), p.id));
+      }
+      $("#vs-pick").hidden = !vsProfiles.length;
+      $("#vs-name").value = vsProfiles[0]?.name || "";
+      result(out, vsProfiles.length ? `${vsProfiles.length} voz(es) en VoiceStudio.` : "VoiceStudio no tiene voces guardadas.", true);
+    } catch (e) {
+      $("#vs-pick").hidden = true;
+      result(out, String(e), false);
+    }
+  });
+}
+async function importVsVoice(btn) {
+  const out = $("#vs-result");
+  await busy(btn, async () => {
+    try {
+      result(out, "Importando…", true);
+      const v = await invoke("import_voicestudio_voice", {
+        config: cfg,
+        profileId: $("#vs-voice").value,
+        name: $("#vs-name").value.trim(),
       });
       result(out, `Listo: «${v.name}». Ya está elegida como tu voz en inglés.`, true);
       cfg.outbound.voice = v.id;
@@ -637,7 +682,7 @@ function bindUi() {
     try {
       devices = await invoke("setup_virtual_devices");
       showVirtual(devices.virtual_ready);
-      status(devices.can_create_virtual === false ? "BlackHole está instalado." : "Dispositivos virtuales creados.");
+      status(devices.can_create_virtual === false ? `${devices.virtual_driver || "BlackHole"} está instalado.` : "Dispositivos virtuales creados.");
     }
     catch (err) { status(String(err), true); }
   });
@@ -649,6 +694,9 @@ function bindUi() {
   $("#btn-streams").onclick = (e) => busy(e.target, () => loadStreams().catch((err) => status(String(err), true)));
   $("#btn-reload-voices").onclick = (e) => busy(e.target, () => loadVoices().catch((err) => status(String(err), true)));
   $("#btn-clone").onclick = (e) => cloneVoice(e.target);
+  $("#btn-vs-list").onclick = (e) => listVsVoices(e.target);
+  $("#btn-vs-import").onclick = (e) => importVsVoice(e.target);
+  $("#vs-voice").onchange = () => { $("#vs-name").value = vsProfiles.find((p) => p.id === $("#vs-voice").value)?.name || ""; };
   for (const b of $$("[data-preview]")) b.onclick = () => preview(b.dataset.preview, b);
   $("#btn-transcript").onclick = () => openViewer(transcriptFile).catch((e) => status(String(e), true));
   $("#btn-view-text").onclick = () => openViewer($("#claude-transcript").value).catch((e) => status(String(e), true));
