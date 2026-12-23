@@ -1,0 +1,17 @@
+[workspace]
+members = ["core", "local", "src-tauri"]
+resolver = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# CTranslate2 y sentencepiece (C++) siempre optimizados: en modo debug traducen ~6× más lento.
+[profile.dev.package.ct2rs-sys]
+opt-level = 3
+
+[profile.dev.package.sentencepiece-sys]
+opt-level = 3
+
+[profile.dev.package.ct2rs]
+opt-level = 3

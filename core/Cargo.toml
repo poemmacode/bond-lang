@@ -1,0 +1,25 @@
+[package]
+name = "bondlang-core"
+version = "0.1.0"
+edition = "2021"
+description = "Motor de traducción de voz en tiempo real (VoiceStudio + PipeWire) para BondLang"
+
+[dependencies]
+async-trait = "0.1"
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+bytes = "1"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "stream", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+
+[[bin]]
+name = "bondlang-cli"
+path = "src/bin/bondlang-cli.rs"
+
+# macOS (y otros sistemas que no son Linux): audio con CoreAudio.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+cpal = "0.18"

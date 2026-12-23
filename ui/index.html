@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BondLang</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">⇄</span>
+      <div>
+        <h1>BondLang</h1>
+        <p class="sub">Escuchas en español · respondes en inglés con tu voz</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <span id="server-pill" class="pill">Motor: sin probar</span>
+      <button id="btn-transcript" class="btn" title="Abrir la transcripción">📄 Transcripción</button>
+      <button id="btn-start" class="btn-primary">▶ Iniciar traducción</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main class="layout">
+    <!-- ===== Conversación en vivo ===== -->
+    <section class="live">
+      <div class="lane" data-dir="inbound">
+        <div class="lane-head">
+          <div>
+            <h2>La llamada</h2>
+            <p class="hint">inglés → lo oyes en español</p>
+          </div>
+          <div class="meter"><div class="meter-fill" id="meter-inbound"></div></div>
+        </div>
+        <ol class="lines" id="lines-inbound">
+          <li class="empty">Aquí aparecerá lo que dicen y su traducción.</li>
+        </ol>
+      </div>
+
+      <div class="lane" data-dir="outbound">
+        <div class="lane-head">
+          <div>
+            <h2>Tú</h2>
+            <p class="hint">español → sale en inglés con la voz elegida</p>
+          </div>
+          <div class="meter"><div class="meter-fill" id="meter-outbound"></div></div>
+        </div>
+        <ol class="lines" id="lines-outbound">
+          <li class="empty">Habla en español: aquí verás lo que la llamada oye en inglés.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===== Ajustes ===== -->
+    <aside class="settings">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="setup">Preparar</button>
+        <button class="tab" data-tab="voices">Voces</button>
+        <button class="tab" data-tab="audio">Audio</button>
+        <button class="tab" data-tab="advanced">Avanzado</button>
+        <button class="tab" data-tab="claude">Llamadas</button>
+      </nav>
+
+      <!-- Preparar -->
+      <div class="panel active" id="panel-setup">
+        <ol class="steps">
+          <li>
+            <h3>1 · Motor de voz</h3>
+            <label>Dónde se procesa la voz
+              <select data-path="engine" id="sel-engine-kind">
+                <option value="local">En esta computadora (recomendado)</option>
+                <option value="voicestudio">Servidor VoiceStudio (p. ej. una PC con GPU)</option>
+              </select>
+            </label>
+            <div id="local-box">
+              <p class="hint">Todo corre aquí, sin internet ni servidor. Los modelos se descargan una sola vez.</p>
+              <ul class="models" id="models"></ul>
+              <div class="row">
+                <button id="btn-download" class="btn btn-accent">⬇ Descargar lo que falta</button>
+                <button id="btn-engine-test" class="btn">Probar motor</button>
+              </div>
+              <p class="result" id="engine-result"></p>
+            </div>
+            <div id="vs-box">
+            <label>Dirección
+              <input type="text" data-path="server.url" placeholder="http://127.0.0.1:3900" />
+            </label>
+            <details>
+              <summary>Servidor en otra PC (con GPU)</summary>
+              <label>API key (OMNIVOICE_API_KEY)
+                <input type="password" data-path="server.api_key" autocomplete="off" />
+              </label>
+              <label>PIN de «Sharing &amp; Remote Access»
+                <input type="text" data-path="server.pin" inputmode="numeric" maxlength="6" />
+              </label>
+            </details>
+            <button id="btn-test" class="btn">Probar conexión</button>
+            <p class="result" id="test-result"></p>
+            </div>
+          </li>
+
+          <li>
+            <h3>2 · Dispositivos virtuales</h3>
+            <p class="hint" id="virtual-hint">Crean un micrófono y un altavoz falsos para que Meet o Zoom hablen con BondLang.</p>
+            <p class="hint" id="virtual-mac" hidden>En Mac se usa <b>BlackHole</b>, un audio virtual gratuito.
+              Instálalo una vez en la Terminal con <code>brew install blackhole-2ch blackhole-16ch</code>
+              y reinicia la Mac.</p>
+            <div class="row">
+              <button id="btn-virtual" class="btn">Crear dispositivos</button>
+              <span id="virtual-state" class="pill">—</span>
+            </div>
+          </li>
+
+          <li>
+            <h3>3 · En Meet o Zoom</h3>
+            <table class="mapping">
+              <tr><td>Micrófono</td><td><b id="map-mic">BondLang-Microfono</b></td></tr>
+              <tr><td>Altavoz</td><td><b id="map-call">BondLang-Llamada</b></td></tr>
+            </table>
+            <p class="hint">Meet: ⋮ → Configuración → Audio. Zoom: ⌃ junto al micrófono.</p>
+            <div id="streams-box">
+              <p class="hint">Si tu app no deja elegir el altavoz, muévela aquí mientras suena:</p>
+              <ul class="streams" id="streams"></ul>
+              <button id="btn-streams" class="btn btn-small">↻ Ver apps con sonido</button>
+            </div>
+          </li>
+
+          <li>
+            <h3>4 · Tu headset</h3>
+            <label>Micrófono del headset
+              <select data-path="devices.mic_source" id="sel-mic"></select>
+            </label>
+            <label>Audífonos del headset
+              <select data-path="devices.headset_sink" id="sel-sink"></select>
+            </label>
+            <button id="btn-devices" class="btn btn-small">↻ Actualizar dispositivos</button>
+          </li>
+        </ol>
+      </div>
+
+      <!-- Voces -->
+      <div class="panel" id="panel-voices">
+        <h3>Tu voz en inglés (lo que oye la llamada)</h3>
+        <label>Voz
+          <select data-path="outbound.voice" class="sel-voice"></select>
+        </label>
+        <div class="row">
+          <button class="btn btn-small" data-preview="outbound">🔊 Probar</button>
+          <button class="btn btn-small" id="btn-reload-voices">↻ Actualizar voces</button>
+        </div>
+
+        <div class="card">
+          <h4>Clonar mi voz</h4>
+          <p class="hint">Graba 10–20 segundos leyendo este texto con tu voz normal, sin ruido de fondo.
+            Con el motor local se guarda en tu computadora (se usan los primeros 10 s); con VoiceStudio, como perfil allí.</p>
+          <blockquote id="clone-script">Hi, this is my voice. I'm recording this short sample so that my
+            translated answers sound just like me. I usually speak calmly and clearly, and I'm happy to be
+            part of this conversation today. Thanks for listening.</blockquote>
+          <div class="row">
+            <label class="grow">Nombre
+              <input type="text" id="clone-name" value="Mi voz" />
+            </label>
+            <label>Segundos
+              <input type="number" id="clone-secs" value="12" min="5" max="20" />
+            </label>
+          </div>
+          <button id="btn-clone" class="btn btn-accent">⏺ Grabar y clonar</button>
+          <p class="result" id="clone-result"></p>
+        </div>
+
+        <h3>Voz en español (lo que oyes tú)</h3>
+        <label>Voz
+          <select data-path="inbound.voice" class="sel-voice"></select>
+        </label>
+        <button class="btn btn-small" data-preview="inbound">🔊 Probar</button>
+      </div>
+
+      <!-- Audio -->
+      <div class="panel" id="panel-audio">
+        <h3>Lo que oyes</h3>
+        <label class="check"><input type="checkbox" data-path="inbound.enabled" /> Traducir la llamada al español</label>
+        <label class="check"><input type="checkbox" data-path="inbound.only_from_lang" /> Solo si hablan en inglés
+          (si alguien habla en español, no se traduce)</label>
+        <label>Voz original de fondo <output data-for="inbound.passthrough_gain"></output>
+          <input type="range" min="0" max="1" step="0.05" data-path="inbound.passthrough_gain" />
+        </label>
+        <label>Voz original mientras suena la traducción <output data-for="inbound.duck_gain"></output>
+          <input type="range" min="0" max="1" step="0.05" data-path="inbound.duck_gain" />
+        </label>
+        <label>Velocidad de la voz en español <output data-for="inbound.speed"></output>
+          <input type="range" min="0.8" max="1.6" step="0.05" data-path="inbound.speed" />
+        </label>
+
+        <h3>Lo que dices</h3>
+        <label class="check"><input type="checkbox" data-path="outbound.enabled" /> Traducir mi voz al inglés</label>
+        <label>Mi voz original hacia la llamada <output data-for="outbound.passthrough_gain"></output>
+          <input type="range" min="0" max="1" step="0.05" data-path="outbound.passthrough_gain" />
+        </label>
+        <p class="hint">En 0 tu voz queda filtrada: en la llamada solo se oye la versión en inglés.</p>
+        <label>Velocidad de tu voz en inglés <output data-for="outbound.speed"></output>
+          <input type="range" min="0.8" max="1.6" step="0.05" data-path="outbound.speed" />
+        </label>
+      </div>
+
+      <!-- Claude -->
+      <div class="panel" id="panel-claude">
+        <h3>Llamadas guardadas</h3>
+        <div class="row call-pick">
+          <label class="grow">Llamada
+            <select id="claude-transcript"></select>
+          </label>
+          <button id="btn-view-text" class="btn btn-small">📄 Leer</button>
+        </div>
+        <div class="player-bar">
+          <div class="seg" id="play-lang" role="group" aria-label="Idioma">
+            <button data-lang="es" class="active">Español</button>
+            <button data-lang="en">English</button>
+          </div>
+          <button id="btn-play-all" class="btn btn-small">▶ Reproducir todo</button>
+        </div>
+        <ul id="call-lines" class="call-lines"></ul>
+
+        <h3>Pregúntale a Claude</h3>
+        <div class="chips">
+          <button class="chip" data-q="Dime los puntos más destacados de esta reunión.">⭐ Puntos destacados</button>
+          <button class="chip" data-q="¿Qué tareas o compromisos quedaron para mí? Para cada uno, dime quién lo pidió y para cuándo, si se mencionó.">✅ Mis tareas</button>
+          <button class="chip" data-q="Resume las decisiones que se tomaron y los temas que quedaron pendientes.">📌 Decisiones y pendientes</button>
+          <button class="chip" data-fill="¿Qué dijo [persona] sobre [tema]?">🗣 ¿Qué dijo… sobre…?</button>
+        </div>
+        <div id="claude-chat" class="chat">
+          <p class="hint">Las respuestas usan la transcripción guardada de la llamada (también mientras sigue en curso).</p>
+        </div>
+        <textarea id="claude-q" rows="3" placeholder="Escribe tu pregunta… (Ctrl+Enter para enviar)"></textarea>
+        <div class="row">
+          <button id="btn-ask" class="btn btn-accent">Preguntar</button>
+          <button id="btn-claude-reset" class="btn btn-small">Nueva conversación</button>
+        </div>
+        <p class="hint" id="claude-usage"></p>
+
+        <details id="claude-settings">
+          <summary>Conexión con Claude</summary>
+          <label>Clave de la API de Anthropic
+            <input type="password" data-path="claude.api_key" autocomplete="off" placeholder="sk-ant-…" />
+          </label>
+          <p class="hint">Créala en platform.claude.com → API keys (es una cuenta de la API, aparte de la suscripción de claude.ai).
+            Se guarda solo en tu computadora.</p>
+          <label>Modelo
+            <select data-path="claude.model">
+              <option value="claude-opus-5-5">Claude Opus 5.5 (recomendado)</option>
+              <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (más barato)</option>
+              <option value="claude-haiku-5-5">Claude Haiku 5.5 (el más barato y rápido)</option>
+            </select>
+          </label>
+          <label>Profundidad
+            <select data-path="claude.effort">
+              <option value="low">Rápida</option>
+              <option value="medium">Normal</option>
+              <option value="high">A fondo</option>
+            </select>
+          </label>
+          <label>Tu nombre (para «mis tareas»)
+            <input type="text" data-path="claude.my_name" placeholder="p. ej. Emma" />
+          </label>
+        </details>
+      </div>
+
+      <!-- Avanzado -->
+      <div class="panel" id="panel-advanced">
+        <h3>Detección de voz</h3>
+        <label>Silencio que cierra una frase (ms) <output data-for="vad.silence_ms"></output>
+          <input type="range" min="250" max="1500" step="50" data-path="vad.silence_ms" />
+        </label>
+        <p class="hint">Menos = menos retraso, pero puede cortar frases a la mitad.</p>
+        <label>Frase máxima antes de mandarla en trozos (ms) <output data-for="vad.max_utterance_ms"></output>
+          <input type="range" min="3000" max="20000" step="500" data-path="vad.max_utterance_ms" />
+        </label>
+        <label>Margen sobre el ruido de fondo (dB) <output data-for="vad.margin_db"></output>
+          <input type="range" min="4" max="25" step="1" data-path="vad.margin_db" />
+        </label>
+        <label>Nivel mínimo de voz (dBFS) <output data-for="vad.min_level_db"></output>
+          <input type="range" min="-70" max="-20" step="1" data-path="vad.min_level_db" />
+        </label>
+
+        <h3>Motor local</h3>
+        <label>Hilos de CPU por modelo <output data-for="local.threads"></output>
+          <input type="range" min="1" max="8" step="1" data-path="local.threads" />
+        </label>
+        <label>Calidad de la voz en español (pasos) <output data-for="local.tts_steps"></output>
+          <input type="range" min="2" max="12" step="1" data-path="local.tts_steps" />
+        </label>
+        <p class="hint">Más pasos = voz más natural pero más lenta (4 ≈ 2 s por frase en esta clase de CPU).</p>
+        <label>Carpeta de modelos
+          <input type="text" data-path="local.models_dir" placeholder="~/.local/share/bondlang/models" />
+        </label>
+
+        <h3>Motores de VoiceStudio</h3>
+        <label>Traducción inglés → español
+          <select data-path="inbound.translate_provider" class="sel-engine"></select>
+        </label>
+        <label>Traducción español → inglés
+          <select data-path="outbound.translate_provider" class="sel-engine"></select>
+        </label>
+        <label>Motor de voz (llamada → tú)
+          <input type="text" data-path="inbound.tts_model" placeholder="vacío = el activo (p. ej. kittentts es rápido en CPU)" />
+        </label>
+        <label>Motor de voz (tú → llamada)
+          <input type="text" data-path="outbound.tts_model" placeholder="vacío = el activo (omnivoice clona voces)" />
+        </label>
+
+        <h3>Idiomas</h3>
+        <div class="row">
+          <label>Ellos hablan <input type="text" data-path="inbound.from_lang" maxlength="5" /></label>
+          <label>Tú hablas <input type="text" data-path="outbound.from_lang" maxlength="5" /></label>
+        </div>
+        <p class="hint">Código ISO 639-1 (en, es, pt, fr…). La traducción va siempre hacia el idioma del otro lado.</p>
+
+        <h3>Transcripción</h3>
+        <label class="check"><input type="checkbox" data-path="transcript.enabled" />
+          Guardar cada llamada en un archivo (original + traducción, con la hora)</label>
+        <label>Carpeta
+          <input type="text" data-path="transcript.folder" id="transcript-folder" />
+        </label>
+        <label class="check"><input type="checkbox" data-path="transcript.save_audio" />
+          Guardar el audio de lo que dices: tu voz original y la versión que oyó la llamada</label>
+        <label class="check"><input type="checkbox" data-path="transcript.save_audio_others" />
+          Guardar también el audio de los demás</label>
+        <p class="hint">Grabar la voz de otras personas suele requerir su consentimiento: avísales antes de activarlo.</p>
+        <button id="btn-transcript-folder" class="btn btn-small">📂 Abrir carpeta</button>
+
+        <h3>Sistema</h3>
+        <div id="linux-virtual">
+          <label class="check"><input type="checkbox" data-path="devices.manage_virtual_devices" />
+            Crear dispositivos virtuales al iniciar y quitarlos al cerrar</label>
+          <button id="btn-virtual-remove" class="btn btn-small">Quitar dispositivos virtuales ahora</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="status-bar" id="status">Listo.</footer>
+
+  <!-- Lector de transcripciones (dentro de la app) -->
+  <div id="viewer" class="viewer" hidden>
+    <div class="viewer-card" role="dialog" aria-modal="true" aria-labelledby="viewer-title">
+      <div class="viewer-head">
+        <div>
+          <h2 id="viewer-title">Transcripción</h2>
+          <p class="sub" id="viewer-file"></p>
+        </div>
+        <div class="row">
+          <button id="viewer-calls" class="btn btn-small">🎧 Escuchar</button>
+          <button id="viewer-close" class="btn btn-small" title="Cerrar (Esc)">✕</button>
+        </div>
+      </div>
+      <article id="viewer-body" class="viewer-body"></article>
+    </div>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>

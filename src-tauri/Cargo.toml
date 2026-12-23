@@ -1,0 +1,21 @@
+[package]
+name = "bondlang"
+version = "0.1.0"
+description = "BondLang: escucha llamadas en inglés en español y responde en inglés con tu voz (VoiceStudio)"
+edition = "2021"
+
+[lib]
+name = "bondlang_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["full"] }
+bondlang-core = { path = "../core" }
+bondlang-local = { path = "../local" }

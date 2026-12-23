@@ -1,0 +1,62 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BondLang",
+  "version": "0.1.0",
+  "identifier": "com.bondlang.app",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "BondLang — traductor de llamadas",
+        "width": 1080,
+        "height": 800,
+        "minWidth": 760,
+        "minHeight": 560,
+        "theme": "Dark",
+        "backgroundColor": "#0d0f13"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb",
+      "appimage"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Traductor de voz en tiempo real para llamadas",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "pulseaudio-utils",
+          "tar",
+          "bzip2",
+          "unzip"
+        ],
+        "files": {
+          "/usr/lib/bondlang/libsherpa-onnx-c-api.so": "../target/release/libsherpa-onnx-c-api.so",
+          "/usr/lib/bondlang/libonnxruntime.so": "../target/release/libonnxruntime.so"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/lib/bondlang/libsherpa-onnx-c-api.so": "../target/release/libsherpa-onnx-c-api.so",
+          "/usr/lib/bondlang/libonnxruntime.so": "../target/release/libonnxruntime.so"
+        }
+      }
+    }
+  }
+}
